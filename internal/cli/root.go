@@ -28,8 +28,8 @@ func New(name string) *cobra.Command {
 	r := &run{}
 	root := &cobra.Command{
 		Use:               name,
-		Short:             "Thin Hypermesh CLI — catalog, checkout, conductor chat, and local MCP",
-		Long:              "Hypermesh (Hyperme.sh) renter CLI: browse the catalog, check out a lease, send chat through Conductor, and manage local MCP for the desktop visor.\n\nAccept the Hypermesh Terms with --license accept or HYPERMESH_LICENSE=accept. hypermesh terms prints the text. Host install --yes is a separate choice.",
+		Short:             "Hypermesh CLI for renters and operators",
+		Long:              "Browse the catalog, check out a lease, send chat through Conductor, manage local MCP, or grant internal quota.\n\nAccept the Hypermesh Terms with --license accept or HYPERMESH_LICENSE=accept. hypermesh terms prints the text. Host install --yes is a separate choice.",
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
@@ -64,6 +64,8 @@ func New(name string) *cobra.Command {
 	root.PersistentFlags().StringVar(&r.license, "license", "", "accept the Hypermesh Terms (value: accept)")
 
 	root.AddCommand(newAuthCmd(r))
+	root.AddCommand(newOperatorLoginCmd(r))
+	root.AddCommand(newAccountingCmd(r))
 	root.AddCommand(newCatalogCmd(r))
 	root.AddCommand(newClassesCmd(r))
 	root.AddCommand(newHostsCmd(r))

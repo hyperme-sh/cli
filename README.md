@@ -67,6 +67,7 @@ Config directory: `~/.config/hypermesh` (or `HYPERMESH_CONFIG_DIR`).
 |---|---|
 | `config.toml` | API base, conductor origin, and preferences |
 | `credentials` | API key (mode `0600`) |
+| `operator-sessions/` | short-lived operator tenant sessions (files mode `0600`, scoped to the Plane URL and tenant) |
 | `mcp.json` | MCP servers |
 | `mcp-profiles.json` | named MCP profiles |
 | `mcp-bindings.json` | focused-app → server bindings |
@@ -119,11 +120,36 @@ The API host is controlplane-edge. It forwards `/api/v1/hypermesh` to hypermesh-
 | `lease list` | `GET` | `/api/v1/hypermesh/leases` |
 | `lease show` | `GET` | `/api/v1/hypermesh/leases/{id}` |
 | `lease complete` | `POST` | `/api/v1/hypermesh/leases/{id}/complete` |
+| `login --operator` | `POST` | Keycloak realm `/protocol/openid-connect/auth/device` and `/protocol/openid-connect/token`, then Auth `/auth/switch-tenant` |
+| `accounting grant` | `POST` | `/api/v1/hypermesh/accounting/grants` |
 | `chat` / `prompt` / `completions create` | `POST` | `{conductor origin}/v1/chat/completions` |
 
-`catalog` and `classes` are public. The rest need the API key and tenant id.
+`catalog` and `classes` are public. Renter commands use the API key and tenant
+id. Quota grants use a human operator tenant session and a matching tenant id.
 
 `catalog show` filters the public catalog list on the client. There is no `GET /catalog/{id}` on the plane.
+
+### Internal quota grants
+
+```bash
+hypermesh login --operator --tenant-id "$TENANT_ID"
+hypermesh accounting grant --tenant-id "$TENANT_ID" --organization-id "$ORG_ID" \
+  --amount 2 --unit hours --reason "Initial allocation"
+```
+
+Complete the Keycloak sign-in at the displayed URL. The CLI saves only Auth's
+short-lived tenant session and requires `operator:resolve` in that session.
+Set `--api-base` and `--issuer` for a self-hosted installation. The grant must
+use the same Plane URL and tenant as login. For a user grant, pass `--user-id`
+instead of `--organization-id`. Quantities are integers. The CLI converts
+hours to milliseconds, and milliseconds are the default input unit.
+
+The CLI prints `Idempotency-Key` on stderr before sending. If the result is
+uncertain, repeat the same request with `--idempotency-key` and that value.
+The resulting balance goes to stdout. `--json` preserves exact integer amounts.
+HTTP 401 means the session needs renewal. HTTP 403 means Plane refused the
+tenant or permission. HTTP 409 means replay conflict or a non-internal backend.
+HTTP 422 means invalid grant fields. Command failures exit `1`.
 
 ### Checkout body
 
@@ -193,6 +219,7 @@ Project import merges `.hypermesh/mcp.json` or `.cursor/mcp.json` from a path (o
 | Env | Default |
 |---|---|
 | `HYPERMESH_API_BASE` | `https://api.test.hyperme.sh` |
+| `HYPERMESH_OPERATOR_ISSUER` | `https://auth.test.hyperme.sh/realms/controlplane` |
 | `HYPERMESH_CONDUCTOR_BASE` | `http://127.0.0.1:8787` |
 | `HYPERMESH_CONDUCTOR_CLASS` | unset; Conductor then uses its own `default_class` or refuses |
 | `HYPERMESH_LICENSE` | unset; `accept` records the Hypermesh Terms |
@@ -207,7 +234,9 @@ Also: `HYPERMESH_API_KEY`, `HYPERMESH_TENANT_ID`, `HYPERMESH_RENTER_USER_ID`, `H
 |---|---|
 | `terms` | print the Terms; `--accept` records acceptance |
 | `version` | build version (no Terms stamp required) |
-| `auth …` | local config |
+| `auth …` | org API-key login and local config |
+| `login --operator` | human operator sign-in using a Keycloak device code |
+| `accounting grant` | grant internal quota to a user or organization |
 | `catalog` / `classes` | public catalog |
 | `hosts` | renter hosts |
 | `checkout` / `lease …` | leases |
