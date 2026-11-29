@@ -67,7 +67,7 @@ Config directory: `~/.config/hypermesh` (or `HYPERMESH_CONFIG_DIR`).
 |---|---|
 | `config.toml` | API base, conductor origin, and preferences |
 | `credentials` | API key (mode `0600`) |
-| `operator-sessions/` | short-lived operator tenant sessions (files mode `0600`, scoped to the Plane URL and tenant) |
+| `operator-sessions/` | short-lived operator tenant sessions scoped to the Plane URL and tenant (private files on Unix, user-scoped encryption on Windows) |
 | `mcp.json` | MCP servers |
 | `mcp-profiles.json` | named MCP profiles |
 | `mcp-bindings.json` | focused-app → server bindings |

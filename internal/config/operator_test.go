@@ -1,7 +1,9 @@
 package config
 
 import (
+	"bytes"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -28,11 +30,17 @@ func TestOperatorSessionIsPrivateAndScoped(t *testing.T) {
 	if _, err := other.OperatorSession(); err == nil {
 		t.Fatal("operator session crossed a Plane origin")
 	}
-	if err := os.Chmod(cfg.operatorPath(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cfg.OperatorSession(); err == nil {
-		t.Fatal("read a publicly accessible session file")
+	if runtime.GOOS == "windows" {
+		if body, err := os.ReadFile(cfg.operatorPath()); err != nil || bytes.Contains(body, []byte("operator-secret")) {
+			t.Fatal("Windows operator session was stored without encryption")
+		}
+	} else {
+		if err := os.Chmod(cfg.operatorPath(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cfg.OperatorSession(); err == nil {
+			t.Fatal("read a publicly accessible session file")
+		}
 	}
 	if err := cfg.WriteOperatorSession("operator-secret", time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
