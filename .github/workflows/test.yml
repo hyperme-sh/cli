@@ -19,6 +19,10 @@ jobs:
         run: make test
       - name: Build
         run: make build
+      - name: Compile Windows operator session tests
+        env:
+          GOOS: windows
+        run: go test -c -o "$RUNNER_TEMP/operator-config.test.exe" ./internal/config
       - name: Binaries exist
         run: test -x bin/hypermesh && test -x bin/hm && ./bin/hypermesh --help >/dev/null
       - name: Verify installed owner license and notice
