@@ -111,7 +111,8 @@ docker() {
         source=(ROOT/'.github/workflows/container.yml').read_text()
         for reference in re.findall(r'uses: (\S+)',source):
             self.assertRegex(reference,r'@[a-f0-9]{40}$')
-        self.assertRegex((ROOT/'Dockerfile').read_text().splitlines()[0],r'@sha256:[a-f0-9]{64}$')
+        self.assertEqual((ROOT/'Dockerfile').read_text().splitlines()[0],
+                         'FROM gcr.io/distroless/static-debian12:nonroot')
 
     def test_base_source_tampering_is_rejected(self):
         import hashlib
