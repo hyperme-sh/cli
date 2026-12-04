@@ -8,14 +8,14 @@
   },
   {
     "module": "github.com/spf13/cobra",
-    "version": "v1.8.1",
+    "version": "v1.10.2",
     "files": {
       "LICENSE.txt": "5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283"
     }
   },
   {
     "module": "golang.org/x/term",
-    "version": "v0.29.0",
+    "version": "v0.48.0",
     "files": {
       "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
     }
@@ -37,14 +37,14 @@
   },
   {
     "module": "github.com/spf13/pflag",
-    "version": "v1.0.5",
+    "version": "v1.0.9",
     "files": {
       "LICENSE": "b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a"
     }
   },
   {
     "module": "golang.org/x/sys",
-    "version": "v0.30.0",
+    "version": "v0.50.0",
     "files": {
       "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
     }
