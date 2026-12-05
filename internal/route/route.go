@@ -1075,7 +1075,7 @@ func editOpenCode(content []byte, openai string) ([]byte, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s must be an array of provider IDs", field)
 		}
-		filtered := make([]any, 0, len(values)+1)
+		filtered := []any{}
 		for _, value := range values {
 			provider, ok := value.(string)
 			if !ok {
