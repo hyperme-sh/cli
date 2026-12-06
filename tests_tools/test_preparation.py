@@ -1,13 +1,16 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 
 def load(name):
     spec = importlib.util.spec_from_file_location(name, ROOT/'scripts'/f'{name}.py')
@@ -16,6 +19,43 @@ def load(name):
     return module
 
 class PreparationTests(unittest.TestCase):
+    def test_image_inspection_creates_fresh_private_output(self):
+        inspect = load('inspect-container')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / 'image.tar'
+            members = {
+                'manifest.json': b'[{"Config":"config.json","Layers":[]}]',
+                'config.json': b'{"config":{"User":"65532:65532"}}',
+            }
+            with tarfile.open(image, 'w') as archive:
+                for name, data in members.items():
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+            output = root / 'layers'
+            self.assertEqual(inspect.unpack_image(image, output)['layers'], 0)
+            self.assertEqual(output.stat().st_mode & 0o077, 0)
+            self.assertEqual(json.loads((output / 'image-config.json').read_bytes()),
+                             json.loads(members['config.json']))
+            with self.assertRaises(FileExistsError):
+                inspect.unpack_image(image, output)
+
+    def test_image_archive_reader_refuses_links_and_pipes(self):
+        archive = load('container_archive')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'image.tar'
+            source.touch()
+            link = root / 'linked.tar'
+            link.symlink_to(source)
+            with self.assertRaises(OSError), archive.open_image_archive(link):
+                self.fail('Symlink accepted')
+            pipe = root / 'stream.tar'
+            os.mkfifo(pipe)
+            with self.assertRaisesRegex(ValueError, 'regular file'), archive.open_image_archive(pipe):
+                self.fail('Pipe accepted')
+
     def test_layer_traversal_and_root_user_are_rejected(self):
         inspect = load('inspect-container')
         for member, user in [('../escape', '65532:65532'), ('safe', '')]:

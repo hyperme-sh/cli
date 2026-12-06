@@ -4,7 +4,9 @@ from pathlib import PurePosixPath
 import sys
 import tarfile
 
-with tarfile.open(sys.argv[1]) as image:
+from container_archive import open_image_archive
+
+with open_image_archive(sys.argv[1]) as image:
     manifests = json.load(image.extractfile('manifest.json'))
     if len(manifests) != 1:
         raise ValueError('Expected one qualified image')
