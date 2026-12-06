@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 image=${1:?Image required}
+scripts_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/cli-inspect.XXXXXX")
 container=
 cleanup() { test -z "$container" || docker rm "$container" >/dev/null; rm -rf -- "$scratch"; }
 trap cleanup EXIT
 docker save "$image" -o "$scratch/image.tar"
-python3 scripts/assert-no-source-bundles.py "$scratch/image.tar"
-python3 scripts/inspect-container.py "$scratch/image.tar" "$scratch/layers"
+(
+  cd -- "$scratch"
+  python3 "$scripts_dir/assert-no-source-bundles.py"
+  python3 "$scripts_dir/inspect-container.py"
+)
 bash scripts/scan-secrets.sh "$scratch/layers"
 container=$(docker create "$image")
 docker cp "$container:/usr/share/doc/hypermesh-cli" "$scratch/legal"

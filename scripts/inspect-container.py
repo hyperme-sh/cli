@@ -1,13 +1,14 @@
-"""Inspect every retained layer without executing it."""
+"""Inspect every retained layer of the job-local image.tar without executing it."""
 import json
 from pathlib import Path, PurePosixPath
-import sys
 import tarfile
 
+from container_archive import open_image_archive
+
 def unpack_image(archive, destination, *, enforce_user=True):
-    destination.mkdir(parents=True, exist_ok=True)
+    destination.mkdir(mode=0o700, parents=True)
     # Inspect every final-image layer, including deleted lower-layer files.
-    with tarfile.open(archive) as outer:
+    with open_image_archive(archive) as outer:
         manifest=json.load(outer.extractfile('manifest.json'))
         if len(manifest)!=1:raise ValueError('Expected one saved image')
         config=json.load(outer.extractfile(manifest[0]['Config']))
@@ -26,10 +27,11 @@ def unpack_image(archive, destination, *, enforce_user=True):
                     # No links/devices are materialized; scan regular bytes in every layer.
                     if member.isfile() or member.isdir():members.append(member)
                 layer.extractall(target,members=members,filter='data')
-        (destination/"image-config.json").write_text(json.dumps(config,indent=2))
+        with (destination / 'image-config.json').open('x', encoding='utf-8') as output:
+            json.dump(config, output, indent=2)
         return {"layers":len(manifest[0]["Layers"]),"user":config.get("config",{}).get("User", "")}
 
 
 
 if __name__ == '__main__':
-    print(json.dumps(unpack_image(sys.argv[1], Path(sys.argv[2]))))
+    print(json.dumps(unpack_image('image.tar', Path('layers'))))
