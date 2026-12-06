@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -34,7 +35,9 @@ class PreparationTests(unittest.TestCase):
                     member.size = len(data)
                     archive.addfile(member, io.BytesIO(data))
             output = root / 'layers'
-            self.assertEqual(inspect.unpack_image(image, output)['layers'], 0)
+            for script in ('assert-no-source-bundles.py', 'inspect-container.py'):
+                subprocess.run([sys.executable, ROOT / 'scripts' / script], cwd=root,
+                               check=True, capture_output=True)
             self.assertEqual(output.stat().st_mode & 0o077, 0)
             self.assertEqual(json.loads((output / 'image-config.json').read_bytes()),
                              json.loads(members['config.json']))

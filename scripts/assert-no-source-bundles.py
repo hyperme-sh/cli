@@ -1,12 +1,11 @@
-"""Reject removed source-bundle directories in every newly built image layer."""
+"""Reject removed source-bundle directories in the job-local image.tar."""
 import json
 from pathlib import PurePosixPath
-import sys
 import tarfile
 
 from container_archive import open_image_archive
 
-with open_image_archive(sys.argv[1]) as image:
+with open_image_archive('image.tar') as image:
     manifests = json.load(image.extractfile('manifest.json'))
     if len(manifests) != 1:
         raise ValueError('Expected one qualified image')

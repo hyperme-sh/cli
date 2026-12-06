@@ -1,7 +1,6 @@
-"""Inspect every retained layer without executing it."""
+"""Inspect every retained layer of the job-local image.tar without executing it."""
 import json
 from pathlib import Path, PurePosixPath
-import sys
 import tarfile
 
 from container_archive import open_image_archive
@@ -35,4 +34,4 @@ def unpack_image(archive, destination, *, enforce_user=True):
 
 
 if __name__ == '__main__':
-    print(json.dumps(unpack_image(sys.argv[1], Path(sys.argv[2]))))
+    print(json.dumps(unpack_image('image.tar', Path('layers'))))

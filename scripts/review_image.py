@@ -8,8 +8,9 @@ spec=importlib.util.spec_from_file_location('inspect_image',Path(__file__).with_
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 if __name__=='__main__':
-    layers=Path(sys.argv[2]);result=module.unpack_image(sys.argv[1],layers,enforce_user=False)
-    result['digest']=sys.argv[3]
+    layers = Path('layers')
+    result = module.unpack_image('image.tar', layers, enforce_user=False)
+    result['digest'] = sys.argv[1]
     result['legal_paths']=sorted(str(p.relative_to(layers)) for p in layers.rglob('*') if p.is_file() and ('/usr/share/doc/' in '/'+str(p.relative_to(layers)) or '/usr/share/common-licenses/' in '/'+str(p.relative_to(layers))))
     result['base_source_bundle_present']=any(p.endswith('/base-sources/index.json') for p in result['legal_paths'])
     result['publication_cleared']=False
