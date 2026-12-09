@@ -4,7 +4,7 @@ image=${1:?Image required}
 scripts_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/cli-inspect.XXXXXX")
 container=
-cleanup() { test -z "$container" || docker rm "$container" >/dev/null; rm -rf -- "$scratch"; }
+cleanup() { [[ -z "$container" ]] || docker rm "$container" >/dev/null; rm -rf -- "$scratch"; }
 trap cleanup EXIT
 docker save "$image" -o "$scratch/image.tar"
 (
