@@ -16,10 +16,9 @@ CI runs unit/contracts with CGO disabled, builds both aliases, scans every retai
 image layer, verifies exact copied binary/legal bytes, and runs offline help only.
 No service, lease, provider, or integration/e2e flow is started.
 
-Trusted main publishes the qualified image to
-`ghcr.io/hyperme-sh/hypermesh-cli/runtime:test`, then pulls it back and compares
-image identity. The image revision and registry digest are provenance; TEST uses
-the moving tag. No version tags, stable release or visibility change is made.
+Trusted main publishes the qualified image as an immutable `vX.Y.Z` tag and `latest`
+to `ghcr.io/hyperme-sh/hypermesh-cli/runtime` and mirrors the same bytes to ACR.
+Pull requests qualify the build locally without registry write access.
 The default command prints help. Config persistence and credentials are supplied
 by the operator when using other commands; no credentials are baked into the image.
 
