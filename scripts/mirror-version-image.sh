@@ -37,17 +37,20 @@ ensure_version() {
   fi
 }
 
+owns_main_tip() {
+  local current
+  current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+  [[ "$current" == "$GITHUB_SHA" ]]
+}
+
 [[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
 ensure_version "$target_ref:$version"
-if [[ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]]; then
-  current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-  if [[ "$current" != "$GITHUB_SHA" ]]; then
-    echo "Verified $version. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
-    exit 0
-  fi
+if owns_main_tip; then
+  copy "$target_ref:latest"
+  copy "$source_ref:latest"
+  printf 'Verified %s and latest in GHCR and ACR (%s)\n' "$version" "$digest" >> "$GITHUB_STEP_SUMMARY"
+else
+  echo "Verified $version. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
 fi
-copy "$target_ref:latest"
-copy "$source_ref:latest"
 [[ "$(digest_of "$target_ref:$version")" == "$digest" ]]
 [[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
-printf 'Verified %s and latest in GHCR and ACR (%s)\n' "$version" "$digest" >> "$GITHUB_STEP_SUMMARY"

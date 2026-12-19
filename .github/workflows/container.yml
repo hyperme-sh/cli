@@ -70,7 +70,6 @@ jobs:
           persist-credentials: false
       - name: Recover the image published earlier in this run
         id: recover
-        if: github.run_attempt > 1
         env:
           GH_TOKEN: ${{ github.token }}
           GHCR_IMAGE: ghcr.io/hyperme-sh/hypermesh-cli/runtime

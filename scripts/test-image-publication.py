@@ -1,8 +1,10 @@
 # Exercise registry version creation without any registry or Azure access.
 
+import json
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -21,6 +23,7 @@ class ImagePublicationContract(unittest.TestCase):
         self.assertNotIn('publish-test-container.sh', WORKFLOW)
         self.assertIn('ghcr.io/hyperme-sh/hypermesh-cli/runtime', WORKFLOW)
         self.assertIn('needs: [tag, publication, evidence]', WORKFLOW)
+        self.assertNotIn('github.run_attempt > 1', WORKFLOW.split('recover', 1)[-1].split('setup-go', 1)[0])
 
     def test_release_line_allocation(self):
         select_tag = runpy.run_path(ROOT / 'scripts/allocate-test-tag.py')['select_tag']
@@ -68,6 +71,108 @@ docker() {
                     )
                     self.assertEqual(result.returncode == 0, success, result.stderr)
                     self.assertEqual(calls.exists(), copy)
+
+    def test_merge_keeps_records_separate_from_workflow_output(self):
+        repo = 'hyperme-sh/hypermesh-cli/runtime'
+        digest = 'sha256:' + 'a' * 64
+        with tempfile.TemporaryDirectory() as inventory_dir:
+            (Path(inventory_dir) / 'runtime').write_text(
+                'matrix=' + json.dumps({'include': [{'repository': repo, 'digest': digest, 'tags': []}]}))
+            with tempfile.TemporaryDirectory(dir=ROOT) as repo_dir:
+                records = Path(repo_dir) / 'records.json'
+                output = Path(repo_dir) / 'workflow-output.txt'
+                records.write_text(json.dumps({'images': []}) + '\n')
+                before = records.read_bytes()
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'scripts/merge_registry_inventory.py'),
+                     inventory_dir, str(records), str(output)],
+                    cwd=ROOT, check=True, capture_output=True,
+                )
+                self.assertEqual(records.read_bytes(), before)
+                self.assertIn('matrix=', output.read_text())
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'scripts/merge_registry_inventory.py'),
+                     inventory_dir, str(records), str(output)],
+                    cwd=ROOT, check=True, capture_output=True,
+                )
+                self.assertEqual(records.read_bytes(), before)
+                same = subprocess.run(
+                    [sys.executable, str(ROOT / 'scripts/merge_registry_inventory.py'),
+                     inventory_dir, str(records), str(records)],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertNotEqual(same.returncode, 0)
+
+    def test_recover_reuses_existing_registry_version_for_this_commit(self):
+        digest = 'sha256:' + 'a' * 64
+        sha = 'b' * 40
+        fake = r'''
+docker() {
+  if [[ "$1" == login ]]; then return 0; fi
+  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *json\ .Image* ]]; then printf '%s\n' "$IMAGE_JSON"; return; fi
+  return 9
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'github_output'
+            env = dict(
+                PATH='/usr/bin:/bin', HOME=str(root), RUNNER_TEMP=str(root),
+                GITHUB_SHA=sha, GITHUB_RUN_ATTEMPT='1', GITHUB_OUTPUT=str(output),
+                GH_TOKEN='fixture', GITHUB_ACTOR='fixture',
+                GHCR_IMAGE='ghcr.io/hyperme-sh/hypermesh-cli/runtime',
+                VERSION_TAG='v0.1.1',
+                IMAGE_JSON=json.dumps({
+                    'linux/amd64': {'config': {'Labels': {
+                        'org.opencontainers.image.revision': sha,
+                    }}},
+                }),
+                DIGEST=digest,
+            )
+            result = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', fake + (ROOT / 'scripts/recover-version-image.sh').read_text()],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output.read_text().strip(), f'digest={digest}')
+
+    def test_mirror_latest_follows_main_tip_ownership(self):
+        script = (ROOT / 'scripts/mirror-version-image.sh').read_text()
+        self.assertIn('owns_main_tip', script)
+        self.assertNotIn('GITHUB_RUN_ATTEMPT', script)
+        snippet = script[script.index('owns_main_tip()'):script.index('[[ "$(digest_of "$source_ref:$version")"')]
+        mock = r'''
+copy() { printf '%s\n' "$1" >> "$LATEST_CALLS"; }
+gh() { printf '%s\n' "$MAIN_SHA"; }
+target_ref=${ACR_IMAGE:?}
+source_ref=${GHCR_IMAGE:?}
+version=v0.1.1
+digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+'''
+        for main_sha, expect_latest in (('a' * 40, True), ('b' * 40, False)):
+            with self.subTest(main=main_sha):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    latest = root / 'latest_calls.txt'
+                    env = {
+                        'PATH': '/usr/bin:/bin', 'HOME': str(root), 'RUNNER_TEMP': str(root),
+                        'GITHUB_SHA': 'a' * 40, 'MAIN_SHA': main_sha,
+                        'GITHUB_REPOSITORY': 'hyperme-sh/cli',
+                        'GHCR_IMAGE': 'ghcr.io/hyperme-sh/hypermesh-cli/runtime',
+                        'ACR_IMAGE': 'acrfybercg47.azurecr.io/hypermesh-cli',
+                        'VERSION_TAG': 'v0.1.1',
+                        'IMAGE_DIGEST': 'sha256:' + 'a' * 64,
+                        'GITHUB_STEP_SUMMARY': str(root / 'summary'),
+                        'LATEST_CALLS': str(latest),
+                    }
+                    body = script[script.index('if owns_main_tip; then'):script.index('[[ "$(digest_of "$target_ref:$version")"')]
+                    result = subprocess.run(
+                        ['bash', '-euo', 'pipefail', '-c', mock + snippet + body],
+                        env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(latest.exists(), expect_latest)
 
 
 if __name__ == '__main__':
