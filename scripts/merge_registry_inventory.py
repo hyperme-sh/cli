@@ -26,7 +26,15 @@ def merge(directory, records):
 if __name__ == '__main__':
     if len(sys.argv) != 3:
         raise SystemExit('usage: merge_registry_inventory.py <directory> <records.json>')
-    rows=merge(Path(sys.argv[1]),json.loads(Path(sys.argv[2]).read_text()))
+    root = ROOT.resolve()
+    records_path = Path(sys.argv[2]).resolve()
+    try:
+        records_path.relative_to(root)
+    except ValueError:
+        raise SystemExit('records path must stay inside repository') from None
+    if not records_path.is_file():
+        raise SystemExit('missing records file')
+    rows=merge(Path(sys.argv[1]),json.loads(records_path.read_text()))
     print('SELECTED_IMAGE_REVIEWS='+json.dumps(rows,sort_keys=True))
     with Path(sys.argv[2]).open('a') as stream:
         stream.write('matrix='+json.dumps({'include':rows})+'\nreview-needed=true\n')
