@@ -96,7 +96,10 @@ class PreparationTests(unittest.TestCase):
         preparation=source.split('  preparation:',1)[1].split('  publication:',1)[0]
         self.assertNotIn('packages: write',preparation)
         self.assertNotIn('publish-test-container',preparation)
+        self.assertNotIn('runtime:test',source)
+        self.assertNotIn('runtime:prod',source)
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'",source)
+        self.assertIn('publish-version-image.sh',source)
         for path in (ROOT/'.github/workflows').glob('*.yml'):
             self.assertNotIn('upload-artifact',path.read_text())
             self.assertNotIn('download-artifact',path.read_text())
@@ -114,31 +117,9 @@ class PreparationTests(unittest.TestCase):
             with patch.object(module.subprocess,'check_output',side_effect=outputs), patch.object(module.subprocess,'run'):
                 with self.assertRaisesRegex(ValueError,'notice bytes changed'):module.prepare(root,root/'out')
 
-    def test_publisher_rejects_pr_or_changed_image(self):
-        import os
-        import subprocess
-        fake='''
-gh() { printf '%s\\n' "$GITHUB_SHA"; }
-docker() {
- case "$1 $2" in
- 'image inspect')
- if [[ "$*" == *org.opencontainers.image.revision* ]]; then printf '%s\\n' "$GITHUB_SHA";
- else printf '%s\\n' "$IMAGE_ID"; fi ;;
- 'login '*) cat >/dev/null ;;
- 'push '*) printf '%s\\n' "$2" >> "$CALLS" ;;
- *) : ;;
- esac
-}
-'''
-        for event,identity,success in [('pull_request','sha256:a',False),('push','sha256:b',False),('push','sha256:a',True)]:
-            with self.subTest(event=event,identity=identity), tempfile.TemporaryDirectory() as directory:
-                root=Path(directory)
-                env=dict(os.environ,GITHUB_SHA='a'*40,GITHUB_REPOSITORY='Example/CLI',CLI_TEST_IMAGE='ghcr.io/hyperme-sh/hypermesh-cli/runtime:test',QUALIFIED_REF='cli:fixture',QUALIFIED_ID='sha256:a',IMAGE_ID=identity,GITHUB_EVENT_NAME=event,GITHUB_REF='refs/heads/main',GH_TOKEN='fixture',GITHUB_ACTOR='fixture',DOCKER_CONFIG=str(root/'login'),GITHUB_STEP_SUMMARY=str(root/'summary'),CALLS=str(root/'calls'))
-                result=subprocess.run(['bash','-c',fake+(ROOT/'scripts/publish-test-container.sh').read_text()],env=env,capture_output=True)
-                self.assertEqual(result.returncode==0,success)
-                self.assertEqual((root/'calls').exists(),success)
-                if success:
-                    self.assertEqual((root/'calls').read_text().strip(), env['CLI_TEST_IMAGE'])
+    def test_version_file_uses_major_minor_line(self):
+        line=(ROOT/'VERSION').read_text().strip()
+        self.assertRegex(line,r'^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$')
 
     def test_image_cannot_inherit_routing_environment(self):
         inspect=load('inspect-container')
@@ -153,6 +134,8 @@ docker() {
         import re
         source=(ROOT/'.github/workflows/container.yml').read_text()
         for reference in re.findall(r'uses: (\S+)',source):
+            if reference.startswith('./'):
+                continue
             self.assertRegex(reference,r'@[a-f0-9]{40}$')
         self.assertEqual((ROOT/'Dockerfile').read_text().splitlines()[0],
                          'FROM gcr.io/distroless/static-debian12:nonroot')

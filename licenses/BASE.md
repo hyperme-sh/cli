@@ -27,7 +27,7 @@ Source and legal records are not blanket public redistribution clearance.
 
 Copy /usr/share/doc/hypermesh-cli/base-sources from a distributed container to
 obtain these materials without running the CLI. Exact build-input identities do
-not pin the moving GHCR runtime:test channel. Registry/repository visibility and
+not pin a moving channel alias on GHCR. Registry/repository visibility and
 history are unchanged; integration/e2e remains scheduled nightly CI.
 
 The source scan reports 222 upstream lockfile package identifiers as generic API

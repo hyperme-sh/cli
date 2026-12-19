@@ -9,6 +9,22 @@ concurrency:
   group: cli-container-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 jobs:
+  tag:
+    if: github.event_name == 'push' && github.repository == 'hyperme-sh/cli'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: tag
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/allocate-test-tag.py)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
   preparation:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -27,6 +43,8 @@ jobs:
           echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/cli-login.XXXXXX")" >> "$GITHUB_ENV"
       - name: Tooling contracts
         run: python3 -m unittest discover -s tests_tools -v
+      - name: Registry publication contract
+        run: python3 scripts/test-image-publication.py
       - name: Qualify exact container bytes
         run: bash scripts/prepare-container.sh
       - name: Clean job-local files
@@ -37,36 +55,79 @@ jobs:
           test -z "${DOCKER_CONFIG:-}" || rm -rf -- "$DOCKER_CONFIG"
   publication:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: tag
     permissions:
       contents: read
       packages: write
-    env:
-      CLI_TEST_IMAGE: ghcr.io/hyperme-sh/hypermesh-cli/runtime:test
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.recover.outputs.digest || steps.registry.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Recover the image published earlier in this run
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/hypermesh-cli/runtime
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          PUBLICATION_JOB_NAME: Qualified CLI runtime
+        run: bash scripts/recover-version-image.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        if: steps.recover.outputs.digest == ''
         with:
           go-version-file: go.mod
       - name: Prepare disposable context
+        if: steps.recover.outputs.digest == ''
         shell: bash
         run: |
           echo "RUNTIME_CONTEXT=$(mktemp -d "$RUNNER_TEMP/cli-context.XXXXXX")" >> "$GITHUB_ENV"
           echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/cli-login.XXXXXX")" >> "$GITHUB_ENV"
       - name: Tooling contracts
+        if: steps.recover.outputs.digest == ''
         run: python3 -m unittest discover -s tests_tools -v
+      - name: Registry publication contract
+        if: steps.recover.outputs.digest == ''
+        run: python3 scripts/test-image-publication.py
       - name: Qualify exact container bytes
+        if: steps.recover.outputs.digest == ''
         run: bash scripts/prepare-container.sh
-      - name: Publish and pull back qualified TEST image
+      - name: Publish the immutable GHCR version image
+        id: registry
+        if: steps.recover.outputs.digest == ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-test-container.sh
+          GHCR_IMAGE: ghcr.io/hyperme-sh/hypermesh-cli/runtime
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          LOCAL_IMAGE: hypermesh-cli:ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/publish-version-image.sh
       - name: Clean job-local files
         if: always()
         run: |
-          docker image rm "hypermesh-cli:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$CLI_TEST_IMAGE" >/dev/null 2>&1 || true
+          docker image rm "hypermesh-cli:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
           test -z "${RUNTIME_CONTEXT:-}" || rm -rf -- "$RUNTIME_CONTEXT"
           test -z "${DOCKER_CONFIG:-}" || rm -rf -- "$DOCKER_CONFIG"
+  evidence:
+    needs: publication
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Qualified CLI runtime ${{ needs.publication.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.publication.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]'
+  mirror:
+    needs: [tag, publication, evidence]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/publish-azure-runtime.yml
+    with:
+      version: ${{ needs.tag.outputs.version }}
+      digest: ${{ needs.publication.outputs.digest }}

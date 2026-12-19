@@ -13,5 +13,5 @@ Deleted images, unrecorded untagged versions, other architectures/registries and
 hidden repository refs remain outside scope. Publication logs select images, never
 replace a fresh scan. Results stay in CI logs; there are no Actions artifacts.
 
-Current TEST continues to use the moving runtime:test channel. Integration/e2e
+Current TEST resolves `latest` to the matching `vX.Y.Z` semver tag. Integration/e2e
 runs remain in nightly CI; this workflow is static content inspection only.
