@@ -24,7 +24,9 @@ def merge(directory, records):
     return list(rows.values())
 
 if __name__ == '__main__':
-    rows=merge(Path(sys.argv[1]),json.loads((ROOT/'.github/workflows/recorded-images.json').read_text()))
+    if len(sys.argv) != 3:
+        raise SystemExit('usage: merge_registry_inventory.py <directory> <records.json>')
+    rows=merge(Path(sys.argv[1]),json.loads(Path(sys.argv[2]).read_text()))
     print('SELECTED_IMAGE_REVIEWS='+json.dumps(rows,sort_keys=True))
     with Path(sys.argv[2]).open('a') as stream:
         stream.write('matrix='+json.dumps({'include':rows})+'\nreview-needed=true\n')
