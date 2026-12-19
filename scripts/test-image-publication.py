@@ -137,11 +137,74 @@ docker() {
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(output.read_text().strip(), f'digest={digest}')
 
+    def _run_recover_with_mock_docker(self, fake_docker: str, **env):
+        defaults = dict(
+            PATH='/usr/bin:/bin',
+            GITHUB_RUN_ATTEMPT='1',
+            GH_TOKEN='fixture',
+            GITHUB_ACTOR='fixture',
+            GHCR_IMAGE='ghcr.io/hyperme-sh/hypermesh-cli/runtime',
+            VERSION_TAG='v0.1.1',
+        )
+        defaults.update(env)
+        return subprocess.run(
+            ['bash', '-euo', 'pipefail', '-c', fake_docker + (ROOT / 'scripts/recover-version-image.sh').read_text()],
+            env=defaults, capture_output=True, text=True,
+        )
+
+    def test_recover_fails_without_digest_on_revision_mismatch(self):
+        digest = 'sha256:' + 'a' * 64
+        sha = 'b' * 40
+        fake = r'''
+docker() {
+  if [[ "$1" == login ]]; then return 0; fi
+  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *json\ .Image* ]]; then printf '%s\n' "$IMAGE_JSON"; return; fi
+  return 9
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'github_output'
+            result = self._run_recover_with_mock_docker(
+                fake,
+                HOME=str(root), RUNNER_TEMP=str(root), GITHUB_OUTPUT=str(output), GITHUB_SHA=sha,
+                IMAGE_JSON=json.dumps({
+                    'linux/amd64': {'config': {'Labels': {
+                        'org.opencontainers.image.revision': 'c' * 40,
+                    }}},
+                }),
+                DIGEST=digest,
+            )
+            self.assertNotEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(output.exists())
+
+    def test_recover_fails_without_digest_on_config_inspect_error(self):
+        digest = 'sha256:' + 'a' * 64
+        fake = r'''
+docker() {
+  if [[ "$1" == login ]]; then return 0; fi
+  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *json\ .Image* ]]; then return 1; fi
+  return 9
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'github_output'
+            result = self._run_recover_with_mock_docker(
+                fake,
+                HOME=str(root), RUNNER_TEMP=str(root), GITHUB_OUTPUT=str(output),
+                GITHUB_SHA='b' * 40, DIGEST=digest,
+            )
+            self.assertNotEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(output.exists())
+
     def test_mirror_latest_follows_main_tip_ownership(self):
         script = (ROOT / 'scripts/mirror-version-image.sh').read_text()
-        self.assertIn('owns_main_tip', script)
+        self.assertIn('current=$(gh api', script)
+        self.assertNotIn('if owns_main_tip', script)
         self.assertNotIn('GITHUB_RUN_ATTEMPT', script)
-        snippet = script[script.index('owns_main_tip()'):script.index('[[ "$(digest_of "$source_ref:$version")"')]
         mock = r'''
 copy() { printf '%s\n' "$1" >> "$LATEST_CALLS"; }
 gh() { printf '%s\n' "$MAIN_SHA"; }
@@ -150,6 +213,7 @@ source_ref=${GHCR_IMAGE:?}
 version=v0.1.1
 digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 '''
+        body = script[script.index('current=$(gh api'):script.index('[[ "$(digest_of "$target_ref:$version")"')]
         for main_sha, expect_latest in (('a' * 40, True), ('b' * 40, False)):
             with self.subTest(main=main_sha):
                 with tempfile.TemporaryDirectory() as directory:
@@ -166,13 +230,36 @@ digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                         'GITHUB_STEP_SUMMARY': str(root / 'summary'),
                         'LATEST_CALLS': str(latest),
                     }
-                    body = script[script.index('if owns_main_tip; then'):script.index('[[ "$(digest_of "$target_ref:$version")"')]
                     result = subprocess.run(
-                        ['bash', '-euo', 'pipefail', '-c', mock + snippet + body],
+                        ['bash', '-euo', 'pipefail', '-c', mock + body],
                         env=env, capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(latest.exists(), expect_latest)
+
+    def test_mirror_fails_when_gh_api_errors(self):
+        script = (ROOT / 'scripts/mirror-version-image.sh').read_text()
+        mock = r'''
+gh() { printf 'GitHub API error (HTTP 503)\n' >&2; return 1; }
+'''
+        snippet = script[script.index('current=$(gh api'):script.index('if [[ "$current" == "$GITHUB_SHA" ]]; then')]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {
+                'PATH': '/usr/bin:/bin', 'HOME': str(root), 'RUNNER_TEMP': str(root),
+                'GITHUB_SHA': 'a' * 40,
+                'GITHUB_REPOSITORY': 'hyperme-sh/cli',
+                'GHCR_IMAGE': 'ghcr.io/hyperme-sh/hypermesh-cli/runtime',
+                'ACR_IMAGE': 'acrfybercg47.azurecr.io/hypermesh-cli',
+                'VERSION_TAG': 'v0.1.1',
+                'IMAGE_DIGEST': 'sha256:' + 'a' * 64,
+                'GITHUB_STEP_SUMMARY': str(root / 'summary'),
+            }
+            result = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', mock + snippet],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
 
 
 if __name__ == '__main__':

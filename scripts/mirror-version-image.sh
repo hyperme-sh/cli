@@ -37,15 +37,14 @@ ensure_version() {
   fi
 }
 
-owns_main_tip() {
-  local current
-  current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-  [[ "$current" == "$GITHUB_SHA" ]]
-}
-
 [[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
 ensure_version "$target_ref:$version"
-if owns_main_tip; then
+current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) || exit 1
+[[ "$current" =~ ^[0-9a-f]{40}$ ]] || {
+  printf 'invalid main revision from GitHub API: %s\n' "$current" >&2
+  exit 1
+}
+if [[ "$current" == "$GITHUB_SHA" ]]; then
   copy "$target_ref:latest"
   copy "$source_ref:latest"
   printf 'Verified %s and latest in GHCR and ACR (%s)\n' "$version" "$digest" >> "$GITHUB_STEP_SUMMARY"
