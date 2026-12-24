@@ -309,7 +309,8 @@ Go toolchain; CI compares upstream files with the checksum-verified module cache
 See [licenses/README.md](licenses/README.md) for review scope and container usage.
 Trusted main auto-tags the next `vX.Y.Z` patch from [VERSION](VERSION), then publishes
 that tag and `latest` to `ghcr.io/hyperme-sh/hypermesh-cli/runtime` and the matching
-ACR repository. PRs have no registry write credentials. There are no Actions
+ACR repository. The mirror uses the Infra-managed repository variable `ACR_NAME`
+for both Azure login and the `hypermesh-cli` destination. PRs have no registry write credentials. There are no Actions
 distribution archives.
 Integration/e2e remains in scheduled nightly CI. Existing source installation
 commands remain available; this preparation creates no version tag or release.

@@ -19,7 +19,9 @@ class ImagePublicationContract(unittest.TestCase):
         self.assertNotIn(':test', WORKFLOW)
         self.assertNotIn(':prod', WORKFLOW)
         self.assertIn('publish-version-image.sh', WORKFLOW)
-        self.assertIn('mirror-version-image.sh', MIRROR)
+        self.assertIn('ACR_NAME: ${{ vars.ACR_NAME }}', MIRROR)
+        self.assertIn('server="$registry.azurecr.io"', MIRROR)
+        self.assertIn('ACR_IMAGE="$server/hypermesh-cli" bash scripts/mirror-version-image.sh', MIRROR)
         self.assertNotIn('publish-test-container.sh', WORKFLOW)
         self.assertIn('ghcr.io/hyperme-sh/hypermesh-cli/runtime', WORKFLOW)
         self.assertIn('needs: [tag, publication, evidence]', WORKFLOW)
@@ -224,7 +226,7 @@ digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                         'GITHUB_SHA': 'a' * 40, 'MAIN_SHA': main_sha,
                         'GITHUB_REPOSITORY': 'hyperme-sh/cli',
                         'GHCR_IMAGE': 'ghcr.io/hyperme-sh/hypermesh-cli/runtime',
-                        'ACR_IMAGE': 'acrfybercg47.azurecr.io/hypermesh-cli',
+                        'ACR_IMAGE': 'fixture.azurecr.io/hypermesh-cli',
                         'VERSION_TAG': 'v0.1.1',
                         'IMAGE_DIGEST': 'sha256:' + 'a' * 64,
                         'GITHUB_STEP_SUMMARY': str(root / 'summary'),
@@ -250,7 +252,7 @@ gh() { printf 'GitHub API error (HTTP 503)\n' >&2; return 1; }
                 'GITHUB_SHA': 'a' * 40,
                 'GITHUB_REPOSITORY': 'hyperme-sh/cli',
                 'GHCR_IMAGE': 'ghcr.io/hyperme-sh/hypermesh-cli/runtime',
-                'ACR_IMAGE': 'acrfybercg47.azurecr.io/hypermesh-cli',
+                'ACR_IMAGE': 'fixture.azurecr.io/hypermesh-cli',
                 'VERSION_TAG': 'v0.1.1',
                 'IMAGE_DIGEST': 'sha256:' + 'a' * 64,
                 'GITHUB_STEP_SUMMARY': str(root / 'summary'),
