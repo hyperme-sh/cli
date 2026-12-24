@@ -44,7 +44,6 @@ jobs:
           ACR_NAME: ${{ vars.ACR_NAME }}
           GH_TOKEN: ${{ github.token }}
           GHCR_IMAGE: ghcr.io/hyperme-sh/hypermesh-cli/runtime
-          ACR_IMAGE: acrfybercg47.azurecr.io/hypermesh-cli
         shell: bash
         run: |
           set -euo pipefail
@@ -57,7 +56,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           az acr login --name "$registry" --expose-token --query accessToken -o tsv |
             docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-          bash scripts/mirror-version-image.sh
+          ACR_IMAGE="$server/hypermesh-cli" bash scripts/mirror-version-image.sh
       - name: Remove job-local credentials and files
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/cli-acr-publish-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
