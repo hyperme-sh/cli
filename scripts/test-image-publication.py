@@ -38,12 +38,12 @@ class ImagePublicationContract(unittest.TestCase):
 
     def test_version_copy_distinguishes_missing_drift_and_provider_failure(self):
         script = (ROOT / 'scripts/mirror-version-image.sh').read_text()
-        definitions = script[script.index('digest_of()'):script.index('[[ "$(digest_of "$source_ref:$version")"')]
+        definitions = script[script.index('inspect_tag()'):script.index('inspect_tag "$source_ref:$version"')]
         mock = r'''
 docker() {
   case "$1 $2 $3" in
     'buildx imagetools inspect')
-      [[ "$6" == '{{.Manifest.Digest}}' ]] || return 8
+      [[ "$5" == --raw ]] || return 8
       if [[ -f "$CALLS" ]]; then printf '%s\n' "$DIGEST"; return; fi
       case "$STATUS" in
         exact) printf '%s\n' "$DIGEST";;
@@ -58,7 +58,7 @@ docker() {
 '''
         with tempfile.TemporaryDirectory() as temp:
             for status, success, copy in (
-                    ('exact', True, False), ('drift', False, False),
+                    ('exact', True, False), ('drift', True, False),
                     ('missing', True, True), ('unauthorized', False, False)):
                 with self.subTest(status=status):
                     calls = Path(temp) / status
@@ -66,7 +66,7 @@ docker() {
                         ['bash', '-euo', 'pipefail', '-c',
                          mock + definitions + '\nensure_version "fixture.azurecr.io/hypermesh-cli:v1.2.3"'],
                         env={'STATUS': status, 'DIGEST': 'sha256:' + 'a' * 64,
-                             'DOCKER_CONFIG': temp, 'digest': 'sha256:' + 'a' * 64,
+                             'DOCKER_CONFIG': temp, 'version': 'v1.2.3', 'GITHUB_SHA': 'a' * 40,
                              'source_ref': 'ghcr.io/hyperme-sh/hypermesh-cli/runtime',
                              'CALLS': str(calls)},
                         capture_output=True, text=True, check=False,
@@ -111,7 +111,7 @@ docker() {
         fake = r'''
 docker() {
   if [[ "$1" == login ]]; then return 0; fi
-  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *--raw* ]]; then printf '%s\n' "$DIGEST"; return; fi
   if [[ "$*" == *json\ .Image* ]]; then printf '%s\n' "$IMAGE_JSON"; return; fi
   return 9
 }
@@ -137,7 +137,7 @@ docker() {
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(output.read_text().strip(), f'digest={digest}')
+            self.assertEqual(output.read_text().strip(), 'found=true')
 
     def _run_recover_with_mock_docker(self, fake_docker: str, **env):
         defaults = dict(
@@ -160,7 +160,7 @@ docker() {
         fake = r'''
 docker() {
   if [[ "$1" == login ]]; then return 0; fi
-  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *--raw* ]]; then printf '%s\n' "$DIGEST"; return; fi
   if [[ "$*" == *json\ .Image* ]]; then printf '%s\n' "$IMAGE_JSON"; return; fi
   return 9
 }
@@ -186,7 +186,7 @@ docker() {
         fake = r'''
 docker() {
   if [[ "$1" == login ]]; then return 0; fi
-  if [[ "$*" == *Manifest.Digest* ]]; then printf '%s\n' "$DIGEST"; return; fi
+  if [[ "$*" == *--raw* ]]; then printf '%s\n' "$DIGEST"; return; fi
   if [[ "$*" == *json\ .Image* ]]; then return 1; fi
   return 9
 }
@@ -215,7 +215,7 @@ source_ref=${GHCR_IMAGE:?}
 version=v0.1.1
 digest=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 '''
-        body = script[script.index('current=$(gh api'):script.index('[[ "$(digest_of "$target_ref:$version")"')]
+        body = script[script.index('current=$(gh api'):script.index('inspect_tag "$target_ref:$version"')]
         for main_sha, expect_latest in (('a' * 40, True), ('b' * 40, False)):
             with self.subTest(main=main_sha):
                 with tempfile.TemporaryDirectory() as directory:

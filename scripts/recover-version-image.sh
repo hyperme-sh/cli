@@ -5,15 +5,15 @@ set -euo pipefail
 version_ref="${GHCR_IMAGE:?}:${VERSION_TAG:?}"
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
-# 0 = recovered digest; 1 = version tag not in registry (try other paths); 2+ = fatal.
+# 0 = recovered version; 1 = version tag not in registry (try other paths); 2+ = fatal.
 recover_from_registry() {
   : "${GH_TOKEN:?}" || return 2
-  local work digest err_file revision image_json
+  local work err_file revision image_json
   work=$(mktemp -d "$RUNNER_TEMP/recover-docker.XXXXXX") || return 2
   export DOCKER_CONFIG="$work"
   err_file="$work/lookup.err"
   printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 || return 2
-  if ! digest=$(docker buildx imagetools inspect "$version_ref" --format '{{.Manifest.Digest}}' 2>"$err_file"); then
+  if ! docker buildx imagetools inspect "$version_ref" --raw >/dev/null 2>"$err_file"; then
     case "$(<"$err_file")" in
       "ERROR: $version_ref: not found"|"$version_ref: not found"|"no such manifest: $version_ref"|"manifest unknown")
         return 1
@@ -24,10 +24,6 @@ recover_from_registry() {
         ;;
     esac
   fi
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
-    printf 'invalid digest for %s\n' "$version_ref" >&2
-    return 2
-  }
   if ! image_json=$(docker buildx imagetools inspect "$version_ref" --format '{{json .Image}}' 2>"$err_file"); then
     cat "$err_file" >&2
     return 2
@@ -43,7 +39,7 @@ recover_from_registry() {
     printf 'registry revision %s does not match %s\n' "$revision" "$GITHUB_SHA" >&2
     return 2
   }
-  printf 'digest=%s\n' "$digest" >> "${GITHUB_OUTPUT:?}" || return 2
+  printf 'found=true\n' >> "${GITHUB_OUTPUT:?}" || return 2
   return 0
 }
 
@@ -57,39 +53,3 @@ fi
 if [[ "$recover_status" -ne 1 ]]; then
   exit "$recover_status"
 fi
-
-attempt=${GITHUB_RUN_ATTEMPT:?}
-(( attempt > 1 )) || exit 0
-until (( --attempt == 0 )); do
-  digest=$(
-    gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs?per_page=100" |
-      jq -r --arg name "$PUBLICATION_JOB_NAME" --arg revision "$GITHUB_SHA" \
-        --argjson run "$GITHUB_RUN_ID" --argjson attempt "$attempt" '
-        .jobs[] |
-        select(.run_id == $run and .run_attempt == $attempt and .head_sha == $revision and .conclusion == "success") |
-        .name | split(" / ")[-1] | select(startswith($name + " ")) | ltrimstr($name + " ")
-      '
-  )
-  if [[ -n "$digest" ]]; then
-    [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
-    work=$(mktemp -d "$RUNNER_TEMP/recover-docker.XXXXXX") || exit 1
-    export DOCKER_CONFIG="$work"
-    printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 || exit 1
-    observed=$(docker buildx imagetools inspect "$version_ref" --format '{{.Manifest.Digest}}') || exit 1
-    [[ "$observed" == "$digest" ]] || {
-      printf 'registry digest %s does not match receipt %s\n' "$observed" "$digest" >&2
-      exit 1
-    }
-    revision=$(
-      docker buildx imagetools inspect "$version_ref" --format '{{json .Image}}' |
-        jq -er --arg sha "$GITHUB_SHA" \
-          '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] // empty'
-    ) || exit 1
-    [[ "$revision" == "$GITHUB_SHA" ]] || {
-      printf 'registry revision %s does not match %s\n' "$revision" "$GITHUB_SHA" >&2
-      exit 1
-    }
-    printf 'digest=%s\n' "$digest" >> "${GITHUB_OUTPUT:?}" || exit 1
-    exit 0
-  fi
-done
