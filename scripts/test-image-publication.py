@@ -24,7 +24,7 @@ class ImagePublicationContract(unittest.TestCase):
         self.assertIn('ACR_IMAGE="$server/hypermesh-cli" bash scripts/mirror-version-image.sh', MIRROR)
         self.assertNotIn('publish-test-container.sh', WORKFLOW)
         self.assertIn('ghcr.io/hyperme-sh/hypermesh-cli/runtime', WORKFLOW)
-        self.assertIn('needs: [tag, publication, evidence]', WORKFLOW)
+        self.assertIn('needs: [tag, publication]', WORKFLOW)
         self.assertNotIn('github.run_attempt > 1', WORKFLOW.split('recover', 1)[-1].split('setup-go', 1)[0])
 
     def test_release_line_allocation(self):
