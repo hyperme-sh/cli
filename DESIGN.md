@@ -108,7 +108,7 @@ Cline, Roo, and the VS Code extension share `settings.json`. The first enable sn
 
 ## Not in this client
 
-Host, router, gateway, and site secrets (`hm_dev_`, `hm_rtr_`, `hm_gw_`, `hm_site_`) are rejected in `ValidateRenterKey`. No host addresses, no shell access, and no browser login. Do not add a measured-rate field to CLI output. `route enable` does not install a proxy, a certificate, or an edit of another app's binary.
+Host, router, gateway, and site secrets (`hm_dev_`, `hm_rtr_`, `hm_gw_`, `hm_site_`) are rejected in `ValidateRenterKey`. No host addresses, no shell access, and no browser login. CLI output does not include a measured-rate field. `route enable` does not install a proxy, a certificate, or an edit of another app's binary.
 
 `GET /api/v1/hypermesh/renter/hosts` also accepts `protection_requirements`. This client sends only `catalog_id`. An empty qualified set on the plane returns no rows for that filter.
 
